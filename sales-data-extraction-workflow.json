@@ -1,0 +1,226 @@
+{
+  "name": "Sales Data Extraction",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -304,
+        -112
+      ],
+      "id": "e5c4e922-ab5e-4952-a4f2-dd13e077611c",
+      "name": "Schedule Trigger"
+    },
+    {
+      "parameters": {
+        "url": "https://graph.microsoft.com/v1.0/groups/YOUR_AZURE_AD_GROUP_ID/members?$select=id,mail,displayName",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "oAuth2Api",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -128,
+        -112
+      ],
+      "id": "a26697c1-6bdc-455f-95d8-83b3b13ec0fe",
+      "name": "Get Sales Members",
+      "credentials": {
+        "oAuth2Api": {
+          "id": "6r9zRjOP1pR4dcmH",
+          "name": "Azure Admin Auth"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "=https://graph.microsoft.com/v1.0/users/{{ $json.mail }}/messages?$filter=receivedDateTime gt {{ $now.minus({minutes: 15}).toUTC().toFormat(\"yyyy-MM-dd'T'HH:mm:ss'Z'\") }}&$select=from",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "oAuth2Api",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        256,
+        -112
+      ],
+      "id": "51f5c440-9111-4fff-a788-f8c117b3cfb8",
+      "name": "HTTP Request",
+      "credentials": {
+        "oAuth2Api": {
+          "id": "6r9zRjOP1pR4dcmH",
+          "name": "Azure Admin Auth"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "return items[0].json.value;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        64,
+        -112
+      ],
+      "id": "6a7eb6bd-f81a-4435-afc6-d3881cc6c04a",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Get all 9 input items (one for each salesperson)\nconst items = $input.all(); \n\n// Array to hold ALL activities from ALL salespeople\nconst allActivities = [];\n\n// Loop through each of the 9 salespeople\nfor (const item of items) {\n    // Assuming the nested array of messages/activities is under the key 'value'\n    // This key came from the HTTP Request output\n    const nestedArray = item.json.value; \n\n    if (Array.isArray(nestedArray)) {\n        // Use the spread operator (...) to add all items from the nested array \n        // into the single 'allActivities' array (this is the flattening step)\n        allActivities.push(...nestedArray); \n    }\n}\n\n// Return the single, flattened array containing ALL messages/activities \n// (e.g., 5 + 6 + 3 + ... total messages)\nreturn allActivities;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        464,
+        -112
+      ],
+      "id": "a5ebbd16-3e96-4426-b020-0fa4e08e0fa8",
+      "name": "Code in JavaScript1"
+    },
+    {
+      "parameters": {
+        "jsCode": "// 1. Get all input items\nconst items = $input.all();\n\n// 2. Initialize tracking variables\nconst seenEmails = new Set();\nconst uniqueRecords = [];\nconst excludedDomain = \"@yourcompany.com\";\nconst excludedLegacyTag = \"/O=\"; // Legacy Exchange DN always starts with this tag\n\n// 3. Loop through all items\nfor (const item of items) {\n    \n    // Extract the email address\n    const email = item.json.from?.emailAddress?.address;\n\n    // Check if the email exists\n    if (!email) {\n        continue; // Skip this record if no email is found\n    }\n\n    // A. Check if the email is NOT in the Set yet (deduplication)\n    const isUnique = !seenEmails.has(email);\n    \n    // B. Check if the email DOES NOT end with the excluded domain (internal filter)\n    const isExternal = !email.endsWith(excludedDomain);\n\n    // C. Check if the email DOES NOT contain the Legacy Exchange Tag (Legacy DN filter)\n    // The includes() method checks if the string contains the specified substring.\n    const isStandardEmail = !email.includes(excludedLegacyTag);\n\n    if (isUnique && isExternal && isStandardEmail) {\n        // If all conditions are met, save the record\n        uniqueRecords.push(item);\n        seenEmails.add(email);\n    }\n}\n\nreturn uniqueRecords;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        -112
+      ],
+      "id": "af400254-63c2-4517-a8db-f6029dfacb54",
+      "name": "Code in JavaScript2"
+    },
+    {
+      "parameters": {
+        "resource": "worksheet",
+        "operation": "append",
+        "workbook": {
+          "__rl": true,
+          "value": "YOUR_WORKBOOK_ID",
+          "mode": "list",
+          "cachedResultName": "Sales Activity Report",
+          "cachedResultUrl": "https://YOUR_SHAREPOINT_URL"
+        },
+        "worksheet": {
+          "__rl": true,
+          "value": "{00000000-0001-0000-0000-000000000000}",
+          "mode": "list",
+          "cachedResultName": "Sheet1",
+          "cachedResultUrl": "https://YOUR_SHAREPOINT_URL"
+        },
+        "fieldsUi": {
+          "values": [
+            {
+              "column": "Email Address",
+              "fieldValue": "={{$json.from.emailAddress.address}}"
+            },
+            {
+              "column": "Salesperson Name",
+              "fieldValue": "={{$json.from.emailAddress.name}}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.microsoftExcel",
+      "typeVersion": 2.1,
+      "position": [
+        896,
+        -112
+      ],
+      "id": "dad15e9e-3a69-4000-9ac4-27c558433d25",
+      "name": "Append data to sheet",
+      "credentials": {
+        "microsoftExcelOAuth2Api": {
+          "id": "B6lGVsU5vNlAV54d",
+          "name": "Microsoft Excel account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Get Sales Members",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Sales Members": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript1": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript2": {
+      "main": [
+        [
+          {
+            "node": "Append data to sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}
